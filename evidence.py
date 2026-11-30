@@ -1075,6 +1075,86 @@ def system_build(repo: str, host: str) -> dict[str, Any]:
     }
 
 
+MAX_DIFF_INPUT_BYTES = 16 * 1024 * 1024
+_DIFF_SECTIONS = (
+    "argumentsDiff", "builderDiff", "envDiff", "inputsDiff",
+    "outputStructure", "outputsDiff", "platformDiff", "sourcesDiff",
+)
+
+
+def _diff_failure(code: str) -> dict[str, Any]:
+    # Never include parser exceptions, arbitrary JSON keys or payload excerpts.
+    return {
+        "schema_version": 1,
+        "identity": EVIDENCE_IDENTITY,
+        "operation": "summarize-diff",
+        "success": False,
+        "status": code,
+    }
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(_: str) -> Any:
+    raise ValueError("nonfinite JSON constant")
+
+
+def summarize_diff(raw: bytes) -> dict[str, Any]:
+    """Project native nix-diff JSON without exposing source/env contents."""
+    if len(raw) > MAX_DIFF_INPUT_BYTES:
+        return _diff_failure("input_too_large")
+    try:
+        data = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+        if not isinstance(data, dict):
+            return _diff_failure("unsupported_schema")
+        tag = data.get("tag")
+        if tag == "DerivationsAreTheSame" and set(data) == {"tag"}:
+            difference = "same"
+            sections = {}
+        elif tag == "DerivationDiff" and set(data) == {"tag", *_DIFF_SECTIONS}:
+            difference = "different"
+            sections = {
+                name: {
+                    "non_null": data[name] is not None,
+                    "compact_json_bytes": len(
+                        json.dumps(
+                            data[name], ensure_ascii=True, separators=(",", ":"),
+                            allow_nan=False,
+                        ).encode("ascii")
+                    ),
+                }
+                for name in _DIFF_SECTIONS
+            }
+        else:
+            return _diff_failure("unsupported_schema")
+    except (ValueError, RecursionError, UnicodeError):
+        return _diff_failure("invalid_json")
+    return {
+        "schema_version": 1,
+        "identity": EVIDENCE_IDENTITY,
+        "operation": "summarize-diff",
+        "success": True,
+        "status": "ok",
+        "difference": difference,
+        "input_bytes": len(raw),
+        "sections": sections,
+        "scope": "provided_native_nix_diff_json",
+        "section_semantics": "presence_and_size_only_not_causality",
+        "raw_content_included": False,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Run fixed, Nix-domain evidence operations outside the Nixer MCP lifecycle."
@@ -1083,10 +1163,19 @@ def main() -> None:
     system = subparsers.add_parser("system-build", help="Build one NixOS system toplevel")
     system.add_argument("--repo", required=True)
     system.add_argument("--host", required=True)
+    subparsers.add_parser(
+        "summarize-diff", help="Project bounded native nix-diff JSON from stdin",
+    )
     args = parser.parse_args()
 
     try:
-        payload = system_build(args.repo, args.host)
+        if args.operation == "summarize-diff":
+            try:
+                payload = summarize_diff(sys.stdin.buffer.read(MAX_DIFF_INPUT_BYTES + 1))
+            except OSError:
+                payload = _diff_failure("input_read_failed")
+        else:
+            payload = system_build(args.repo, args.host)
     except (ValueError, PermissionError, FileNotFoundError) as exc:
         payload = {
             "schema_version": 1,
