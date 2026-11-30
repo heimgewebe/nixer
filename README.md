@@ -123,6 +123,39 @@ Die Ausgabe enthält insbesondere:
 
 Der langlebige Prozess gehört weiterhin dem Operator. In Heimgewebe startet daher Grabowski `nixer-evidence` als Task und besitzt Laufzeit, CPU/RAM/IO, Logs, Cancel, Retry und Unknown-Outcome-Behandlung. Nixer führt dafür keine eigene Task-, Lease-, Receipt- oder Retry-Wahrheit ein.
 
+## Diagnose mit vorhandenen Operator-Werkzeugen
+
+Nixer interpretiert Nix-Evidenz, Grabowski erhebt Host-Evidenz. Für einfache
+Fragen ist natives Nix der kürzere Weg; Nixer ist besonders für gebündelte
+Optionsherkunft und eine isolierte Gegenprobe nützlich. Kein Nixer-Preflight
+vor einer Hostfrage, keine zweite Monitoring- oder Jobverwaltung.
+
+| Fragestellung | Erste Beobachtung (über den Operator) | Nix-spezifische Vertiefung |
+| --- | --- | --- |
+| Geänderte Systemgeneration | Exakte vorhandene Store-Closures binden, `nvd diff OLD NEW`, `nix path-info -S --json` | `nix-store --query --deriver` für beide Pfade; wenn beide Derivationen vorhanden sind, `nix-diff OLD.drv NEW.drv --skip-already-compared --context 0`; gezielt `nix why-depends` |
+| Geänderte Option | Native Nix-Evaluation oder Nixer `nixos_options` | Typ, Deklarations-/Definitionsorte, Modulpriorität, Input/Overlay; keine rohen Definitionswerte |
+| Langsamer Build | Reale Build- und Cache-Evidenz auf dem Zielhost | Derivationsdelta, `nix-output-monitor`, zeitlich passende Netdata-/CPU-/I/O-Messung |
+| Fehlende Integration, Bootfehler | `/run/current-system`, `/run/booted-system`, effektive systemd-Unit und Journal unterscheiden | Optionsherkunft, erzeugte Unit, `systemd-analyze` am passenden Ziel |
+| Langsame Nixer-Ausführung | Containerstart, Snapshot, Evaluation und Ausgabe getrennt messen | Gepinnte Profiler oder `hyperfine` nur bei begründetem Engpass und vergleichbarer Last |
+
+OLD/NEW sind bereits verifizierte Store-Pfade, keine frei erfundenen
+Installables. Fehlende Derivationen werden als solche gemeldet, nicht
+ungefragt neu realisiert. Keine Änderung der Host- oder MCP-Befugnisse.
+
+`nix-diff` kann auch mit kompakten Flags Quelltexte und Umgebungswerte
+enthalten. Rohdiffs einschließlich JSON bleiben lokal; nur notwendige,
+freigegebene Struktur, Kategorien oder redigierte Ausschnitte werden
+weitergegeben. `--json` ist allein keine Verdichtung. Vor einem neuen
+Adapter prüfen, ob der native kompakte Pfad genügt; bei wiederkehrender
+nachgewiesener Friction vorhandene Operator- oder Evidence-Adapter
+erweitern. Werkzeuge im tatsächlichen Ausführungskontext prüfen und
+fehlendes Paket, fehlende Berechtigung und Toolfehler unterscheiden.
+
+Die Schlussfolgerung bindet Quellrevision, Flake-Host, Store-/Runtime-Scope
+und Zeitpunkt. Ein Paketdelta ist kein Ursachenbeweis und ein erfolgreich
+evaluierter Kandidat keine aktive Generation. Aktivierung, Reboot,
+Recovery und produktive Abnahme bleiben Operator-Aufgaben.
+
 ## Geeignet
 
 - resultierende NixOS-Optionen und ihre Definitionsherkunft untersuchen;
