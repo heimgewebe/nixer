@@ -1228,3 +1228,72 @@ def test_system_build_normalizes_deep_bootspec_recursion(monkeypatch, tmp_path: 
 def test_system_build_uses_captured_stderr_without_container_journald(tmp_path: Path) -> None:
     argv = evidence._system_build_argv(tmp_path, None, "heim-pc")
     assert argv[1:4] == ["run", "--rm", "--log-driver=none"]
+
+
+def _native_diff(**changes: object) -> bytes:
+    data = {name: None for name in evidence._DIFF_SECTIONS}
+    return json.dumps({"tag": "DerivationDiff", **data, **changes}).encode()
+
+
+def test_summarize_diff_same() -> None:
+    result = evidence.summarize_diff(b'{"tag":"DerivationsAreTheSame"}')
+    assert result["success"] is True
+    assert result["difference"] == "same"
+    assert result["sections"] == {}
+
+
+def test_summarize_diff_changed_never_exposes_arbitrary_keys_or_values() -> None:
+    raw = _native_diff(
+        envDiff={"private-key-example": "private-value-example"},
+        sourcesDiff=["private-source-example"],
+        outputStructure={"before": {"tag": "private-tag-example"}},
+    )
+    result = evidence.summarize_diff(raw)
+    assert result["success"] is True
+    assert result["difference"] == "different"
+    assert result["input_bytes"] == len(raw)
+    assert result["sections"]["envDiff"]["non_null"] is True
+    assert result["sections"]["argumentsDiff"]["non_null"] is False
+    assert result["sections"]["sourcesDiff"]["compact_json_bytes"] > 4
+    assert result["section_semantics"] == "presence_and_size_only_not_causality"
+    assert "private-" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    ("raw", "status"),
+    [
+        (b'{"tag":"private-tag-example"}', "unsupported_schema"),
+        (b'{"tag":"DerivationsAreTheSame","private-key-example":1}', "unsupported_schema"),
+        (b'{"tag":"DerivationDiff"}', "unsupported_schema"),
+        (b'{"tag":"DerivationsAreTheSame","tag":"DerivationDiff"}', "invalid_json"),
+        (b'{"tag":"private-value-example",', "invalid_json"),
+        (b'{"tag":NaN}', "invalid_json"),
+        (b'\xff', "invalid_json"),
+        (b'[]', "unsupported_schema"),
+    ],
+)
+def test_summarize_diff_invalid_is_safe(raw: bytes, status: str) -> None:
+    result = evidence.summarize_diff(raw)
+    assert result["success"] is False
+    assert result["status"] == status
+    assert "private-" not in json.dumps(result)
+
+
+def test_summarize_diff_rejects_oversize(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(evidence, "MAX_DIFF_INPUT_BYTES", 4)
+    assert evidence.summarize_diff(b"12345")["status"] == "input_too_large"
+
+
+def test_summarize_diff_cli_stdin_only(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(evidence.sys, "argv", ["nixer-evidence", "summarize-diff"])
+    monkeypatch.setattr(
+        evidence.sys, "stdin", io.TextIOWrapper(io.BytesIO(_native_diff())),
+    )
+    with pytest.raises(SystemExit) as exc:
+        evidence.main()
+    assert exc.value.code == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["difference"] == "different"
+    assert captured.err == ""

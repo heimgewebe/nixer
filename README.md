@@ -78,6 +78,30 @@ Das Modul verwendet standardmäßig `${pkgs.podman}/bin/podman` als absoluten Co
 
 ## Evidence-Adapter v1
 
+### Begrenzte lokale Derivationsdiagnose
+
+Der bestehende Adapter kann zusätzlich native JSON-Ausgabe von nix-diff
+über stdin verdichten, ohne Nix, Container oder Hostaktionen zu starten.
+Beispiel im Operator-Kontext mit bereits vorhandenen, exakt gebundenen
+Derivationen (Shell mit pipefail):
+
+```bash
+set -o pipefail
+nix-diff OLD.drv NEW.drv --json --skip-already-compared --context 0 | nixer-evidence summarize-diff
+```
+
+Der Adapter akzeptiert bis zu 16 MiB UTF-8-JSON, unterscheidet den nativen
+Gleichheits- und Differenztag und gibt nur feste Kategorien, deren
+Nicht-null-Präsenz sowie die kompakte JSON-Größe aus. Die Größen sind keine
+Kausalitätsaussage. Nicht unterstützte oder ungültige Formate schlagen mit
+einer festen Fehlerklasse fehl; keine Rohwerte, dynamischen Schlüssel oder
+Parser-Ausnahmen werden ausgegeben. Der Operator verantwortet die Identität
+der verglichenen Derivationen, die Laufzeitbegrenzung und die fachlich
+gezielte Folgeprobe. Rohdiffs können vertrauliche Inhalte enthalten und
+bleiben lokal. Keine neue MCP-Operation und keine zusätzliche Befugnis.
+
+### System-Build
+
 Der erste Realisierungsadapter bleibt bewusst außerhalb des MCP-Lifecycles:
 
 ```text

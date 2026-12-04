@@ -96,6 +96,8 @@ Für Realisierungen wird die Capability-Menge nicht um `SETUID` oder `SETGID` er
 
 Der Adapter sammelt Buildresultate noch innerhalb des flüchtigen Nix-Stores ein: System-Toplevel, Closure-Informationen, Kernel, initrd und eine begrenzte sichere Bootspec-Zusammenfassung. Beliebige Bootspec-Erweiterungen oder Kernelparameter werden nicht pauschal als Ergebnis ausgegeben. Buildfehler werden begrenzt und redigiert klassifiziert; die vollständige Prozess- und Log-Wahrheit bleibt beim Operator.
 
+Der vorhandene Evidence-Adapter darf außerdem lokal bereitgestelltes natives nix-diff-JSON aus stdin begrenzt auf feste Strukturmerkmale projizieren. Diese reine Datentransformation erhält weder Host- noch Store-, Shell- oder MCP-Autorität; Quellenidentität und Ausführung bleiben beim Operator.
+
 ## Arbeitsmethode
 
 Nixer bevorzugt direkte Nix-Evidenz vor Workarounds:
