@@ -176,6 +176,16 @@ Recovery und produktive Abnahme bleiben Operator-Aufgaben.
 
 ## Entwicklung
 
+Mit Nix (bevorzugt): Die DevShell verwendet den bestehenden Nixpkgs-Lock und dieselbe MCP-Abhängigkeit wie das Nixer-Paket.
+
+```bash
+nix develop --no-update-lock-file
+pytest -q tests
+ruff check server.py evidence.py tests
+```
+
+Alternativ ohne Nix-DevShell, wie im bestehenden Python-CI-Pfad:
+
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e '.[dev]'
@@ -183,7 +193,7 @@ python3 -m venv .venv
 .venv/bin/ruff check server.py evidence.py tests
 ```
 
-Die virtuelle Umgebung dient weiterhin den Tests. Für einen **laufenden Nixer-Dienst** muss dagegen der Nix-Paketwrapper gestartet werden: Nur dieser bindet die aus Nixers Flake gepinnte Brotli-1.2.1-Bibliothek über `NIXER_BROTLI_LIB_DIR` an alle Container-Nix-Prozesse. Ein direkter `.venv/bin/python server.py`-Start ohne diese Bibliothek meldet absichtlich `backend_unavailable` und ist kein unterstützter Produktivstart.
+Beide Entwicklungsumgebungen dienen den Tests. Für einen **laufenden Nixer-Dienst** muss dagegen der Nix-Paketwrapper gestartet werden: Nur dieser bindet die aus Nixers Flake gepinnte Brotli-1.2.1-Bibliothek über `NIXER_BROTLI_LIB_DIR` an alle Container-Nix-Prozesse. Ein direkter `.venv/bin/python server.py`-Start ohne diese Bibliothek meldet absichtlich `backend_unavailable` und ist kein unterstützter Produktivstart.
 
 Lokal per stdio (mit vorbereitetem, gepinntem Containerimage):
 

@@ -115,6 +115,7 @@
           dontUnpack = true;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           dontBuild = true;
+          passthru.mcpPackage = mcp130;
 
           installPhase = ''
             runHook preInstall
@@ -144,6 +145,18 @@
       packages = forAllSystems (pkgs: {
         default = packageFor pkgs;
         nixer = packageFor pkgs;
+      });
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          packages = [
+            (pkgs.python3.withPackages (ps: [
+              (packageFor pkgs).mcpPackage
+              ps.pytest
+            ]))
+            pkgs.ruff
+          ];
+        };
       });
 
       checks = forAllSystems (pkgs: {
